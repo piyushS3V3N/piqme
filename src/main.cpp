@@ -5,6 +5,7 @@
 #include <lz4.h>
 #include <termios.h>
 #include <memory>
+#include <cstring>
 #include "csidh_types.h"
 #include "compute_backend.h"
 

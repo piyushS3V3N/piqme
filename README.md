@@ -19,22 +19,32 @@ PiQME is a high-performance, cross-platform post-quantum cryptographic tool. It 
 
 ### Prerequisites
 - macOS or Linux (Ubuntu/Debian recommended)
-- CMake 3.10+
+- CMake 3.13+ (Required for `-B` flag)
 - LZ4 Library (`brew install lz4` or `apt-get install liblz4-dev`)
 - OpenCL Drivers (for Linux GPU support)
 
 ### Installation & Build
+
+**One-liner auto-build (Modern CMake):**
 ```bash
-mkdir build && cd build
-cmake ..
-make
+cmake -S . -B build && cmake --build build
 ```
-This will generate the `piqme` binary. On macOS, it also compiles the `kernel.metallib`.
+
+**Step-by-step build:**
+```bash
+# 1. Configure the project into 'build' directory
+cmake -S . -B build
+
+# 2. Build the project using the universal build command
+cmake --build build
+```
+This will generate the `piqme` binary and, on Apple systems, the required `kernel.metallib` inside the `build/` folder.
 
 ### Usage
 ```bash
-./piqme enc sensitive_doc.pdf
-./piqme dec sensitive_doc.pdf.piqme
+# All binaries are located in the build directory
+./build/piqme enc sensitive_doc.pdf
+./build/piqme dec sensitive_doc.pdf.piqme
 ```
 
 ## Security Disclosure

@@ -4,7 +4,7 @@
 #include "csidh_types.h"
 #include <vector>
 #include <string>
-
+#include <memory>
 class ComputeBackend {
 public:
     virtual ~ComputeBackend() = default;
