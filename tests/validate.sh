@@ -12,8 +12,17 @@ echo "  PiQME Automated Test Suite"
 echo "------------------------------------------------"
 
 # Check for binary
-if [ ! -f "$PIQME" ]; then
-    echo "[-] Error: piqme binary not found. Run 'make' first."
+if [ -f "./piqme" ]; then
+    PIQME="./piqme"
+    METALLIB="./kernel.metallib"
+elif [ -f "../build/piqme" ]; then
+    PIQME="../build/piqme"
+    METALLIB="../build/kernel.metallib"
+elif [ -f "../piqme" ]; then
+    PIQME="../piqme"
+    METALLIB="../kernel.metallib"
+else
+    echo "[-] Error: piqme binary not found. Run 'cmake --build build' first."
     exit 1
 fi
 

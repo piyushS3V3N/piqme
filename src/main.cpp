@@ -3,6 +3,9 @@
 #include <fstream>
 #include <unistd.h>
 #include <lz4.h>
+#ifdef USE_ZSTD
+#include <zstd.h>
+#endif
 #include <termios.h>
 #include <memory>
 #include <cstring>
@@ -27,7 +30,8 @@ struct file_header {
     uint32_t original_size;
     uint32_t compressed_size;
     uint32_t nonce[3];
-    char original_filename[256];
+    uint16_t filename_len;
+    uint8_t compression_type; // 0: LZ4, 1: Zstd
 };
 
 void print_banner() {
@@ -106,9 +110,21 @@ int main(int argc, char** argv) {
         std::vector<char> raw_data(raw_size);
         ifs.read(raw_data.data(), raw_size);
 
+        int comp_size = 0;
+        uint8_t comp_type = 0;
+        std::vector<uint8_t> comp_buffer;
+
+#ifdef USE_ZSTD
+        size_t max_comp = ZSTD_compressBound(raw_size);
+        comp_buffer.resize(max_comp);
+        comp_size = ZSTD_compress(comp_buffer.data(), max_comp, raw_data.data(), raw_size, 3);
+        comp_type = 1;
+#else
         int max_comp = LZ4_compressBound(raw_size);
-        std::vector<uint8_t> comp_buffer(max_comp);
-        int comp_size = LZ4_compress_default(raw_data.data(), (char*)comp_buffer.data(), raw_size, max_comp);
+        comp_buffer.resize(max_comp);
+        comp_size = LZ4_compress_default(raw_data.data(), (char*)comp_buffer.data(), raw_size, max_comp);
+        comp_type = 0;
+#endif
         comp_buffer.resize(comp_size);
 
         key_exchange_request req;
@@ -123,13 +139,15 @@ int main(int argc, char** argv) {
         header.original_size = raw_size;
         header.compressed_size = comp_size;
         header.nonce[0] = req.payload.nonce[0]; header.nonce[1] = req.payload.nonce[1]; header.nonce[2] = req.payload.nonce[2];
-        strncpy(header.original_filename, in_path.c_str(), 255);
+        header.filename_len = (uint16_t)in_path.size();
+        header.compression_type = comp_type;
 
         std::string out_path = in_path + ".piqme";
         std::ofstream ofs(out_path, std::ios::binary);
         ofs.write((char*)&header, sizeof(file_header));
+        ofs.write(in_path.c_str(), header.filename_len);
         ofs.write((char*)comp_buffer.data(), comp_size);
-        std::cout << "[+] PiQME Encrypted -> " << out_path << "\n";
+        std::cout << "[+] PiQME Encrypted (" << (comp_type == 1 ? "Zstd" : "LZ4") << ") -> " << out_path << "\n";
     } 
     else if (mode == "dec") {
         std::string password = get_password("[?] Enter decryption password: ");
@@ -138,6 +156,10 @@ int main(int argc, char** argv) {
         file_header header;
         ifs.read((char*)&header, sizeof(file_header));
         if (header.magic != 0x5049514d) { std::cerr << "[-] Error: Invalid PiQME format.\n"; return -1; }
+
+        std::vector<char> filename_buf(header.filename_len + 1, 0);
+        ifs.read(filename_buf.data(), header.filename_len);
+        std::string original_filename(filename_buf.data());
 
         std::vector<uint8_t> data(header.compressed_size);
         ifs.read((char*)data.data(), header.compressed_size);
@@ -151,15 +173,27 @@ int main(int argc, char** argv) {
         backend->process(params, req, data);
 
         std::vector<char> restored(header.original_size);
-        if (LZ4_decompress_safe((char*)data.data(), restored.data(), header.compressed_size, header.original_size) < 0) {
+        bool success = false;
+        if (header.compression_type == 1) {
+#ifdef USE_ZSTD
+            size_t dsize = ZSTD_decompress(restored.data(), header.original_size, data.data(), header.compressed_size);
+            success = !ZSTD_isError(dsize);
+#else
+            std::cerr << "[-] Error: File compressed with Zstd, but Zstd support not compiled in.\n";
+            return -1;
+#endif
+        } else {
+            success = LZ4_decompress_safe((char*)data.data(), restored.data(), header.compressed_size, header.original_size) >= 0;
+        }
+
+        if (!success) {
             std::cerr << "[-] Error: Decryption failed. Incorrect password?\n";
             return -1;
         }
 
-        std::string out_path = header.original_filename;
-        std::ofstream ofs(out_path, std::ios::binary);
+        std::ofstream ofs(original_filename, std::ios::binary);
         ofs.write(restored.data(), header.original_size);
-        std::cout << "[+] PiQME Decrypted -> " << out_path << "\n";
+        std::cout << "[+] PiQME Decrypted -> " << original_filename << "\n";
     }
 
     return 0;

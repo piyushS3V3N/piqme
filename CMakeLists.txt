@@ -5,13 +5,23 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # -----------------------------------------------------------------------------
-# Dependency: LZ4
+# Dependency: LZ4 & Zstd
 # -----------------------------------------------------------------------------
 find_path(LZ4_INCLUDE_DIR lz4.h)
 find_library(LZ4_LIBRARY lz4)
+find_path(ZSTD_INCLUDE_DIR zstd.h)
+find_library(ZSTD_LIBRARY zstd)
 
 if(NOT LZ4_INCLUDE_DIR OR NOT LZ4_LIBRARY)
     message(FATAL_ERROR "LZ4 library not found. Please install it (e.g., brew install lz4 or apt-get install liblz4-dev)")
+endif()
+
+if(ZSTD_INCLUDE_DIR AND ZSTD_LIBRARY)
+    add_definitions(-DUSE_ZSTD)
+    include_directories(${ZSTD_INCLUDE_DIR})
+    message(STATUS "[+] Zstandard found: Enabling high-efficiency compression")
+else()
+    message(WARNING "[-] Zstandard not found: Falling back to LZ4 only")
 endif()
 
 include_directories(${LZ4_INCLUDE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/metal-cpp)
@@ -75,7 +85,7 @@ endif()
 # Executable Configuration
 # -----------------------------------------------------------------------------
 add_executable(piqme ${SOURCES})
-target_link_libraries(piqme ${LZ4_LIBRARY} ${BACKEND_LIBS})
+target_link_libraries(piqme ${LZ4_LIBRARY} ${ZSTD_LIBRARY} ${BACKEND_LIBS})
 
 # Ensure the metallib is copied/built correctly next to the binary
 if(APPLE)
